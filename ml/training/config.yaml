@@ -1,0 +1,44 @@
+# Umit AI — Proprietary Model Training Config
+
+model:
+  architecture: "MLP"
+  input_dim: 10          # 10 CBC features
+  hidden_dims: [128, 64, 32]
+  output_dim: 2          # binary: 0=no leukemia, 1=leukemia
+  dropout: 0.3
+  batch_norm: true
+
+training:
+  epochs: 100
+  batch_size: 64
+  learning_rate: 1.0e-3
+  weight_decay: 1.0e-4
+  optimizer: "adamw"
+  scheduler: "cosine"
+  early_stopping_patience: 10
+
+data:
+  train_split: 0.70
+  val_split: 0.15
+  test_split: 0.15
+  random_seed: 42
+  # Class weights for imbalanced leukemia data
+  class_weights: "balanced"
+
+augmentation:
+  enabled: true
+  noise_std: 0.02       # slight CBC measurement noise simulation
+  mixup_alpha: 0.2
+
+thresholds:
+  # Minimum metrics before saving checkpoint
+  sensitivity: 0.90
+  specificity: 0.85
+  auc_roc: 0.92
+  f1_score: 0.88
+
+output:
+  model_dir: "../../ml/models/"
+  checkpoint_freq: 5    # save every N epochs
+  save_best_only: true
+  metric_for_best: "auc_roc"

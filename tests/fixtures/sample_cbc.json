@@ -1,0 +1,38 @@
+{
+  "normal": {
+    "wbc": 7.5,
+    "rbc": 4.5,
+    "hgb": 140.0,
+    "hct": 43.0,
+    "plt": 250.0,
+    "neut_pct": 60.0,
+    "lymph_pct": 32.0,
+    "mono_pct": 6.0,
+    "eos_pct": 1.5,
+    "baso_pct": 0.5
+  },
+  "high_risk_all": {
+    "wbc": 45.2,
+    "rbc": 2.8,
+    "hgb": 88.0,
+    "hct": 26.0,
+    "plt": 65.0,
+    "neut_pct": 12.0,
+    "lymph_pct": 82.0,
+    "mono_pct": 4.0,
+    "eos_pct": 1.0,
+    "baso_pct": 1.0
+  },
+  "medium_risk": {
+    "wbc": 14.5,
+    "rbc": 3.6,
+    "hgb": 108.0,
+    "hct": 32.0,
+    "plt": 130.0,
+    "neut_pct": 42.0,
+    "lymph_pct": 50.0,
+    "mono_pct": 6.0,
+    "eos_pct": 1.5,
+    "baso_pct": 0.5
+  }
+}

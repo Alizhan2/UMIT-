@@ -1,0 +1,48 @@
+# Environment — never commit
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+.Python
+*.egg-info/
+dist/
+build/
+*.egg
+.pytest_cache/
+.coverage
+htmlcov/
+.mypy_cache/
+.ruff_cache/
+
+# Node
+node_modules/
+dist/
+.DS_Store
+
+# ML models & data — stored separately
+ml/models/*/
+!ml/models/.gitkeep
+ml/data/raw/
+ml/data/processed/
+ml/data/test_set.json
+*.pt
+*.pth
+*.ckpt
+
+# Docker
+*.log
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
