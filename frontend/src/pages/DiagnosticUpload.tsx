@@ -1,5 +1,5 @@
-import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useState, useEffect } from 'react'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { AlertCircle, ChevronRight, FlaskConical, Info, Loader2 } from 'lucide-react'
 import clsx from 'clsx'
 import { diagnosticApi } from '../api/client'
@@ -34,11 +34,20 @@ const DEMO_VALUES: CBCInput = {
 
 export const DiagnosticUpload: React.FC = () => {
   const navigate = useNavigate()
-  const [patientId, setPatientId] = useState('')
+  const [searchParams] = useSearchParams()
+  const [patientId, setPatientId] = useState(searchParams.get('patientId') ?? '')
   const [values, setValues] = useState<Partial<CBCInput>>({})
   const [modelType, setModelType] = useState<'auto' | 'ollama' | 'proprietary'>('auto')
+  const [patientGroup, setPatientGroup] = useState<'adult' | 'pediatric' | 'pregnant' | 'elderly'>('adult')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  const NORMS_BY_GROUP: Record<string, Record<string, [number, number]>> = {
+    adult:     { wbc: [4, 11],   rbc: [3.8, 5.8], hgb: [115, 175], hct: [35, 52],  plt: [150, 400], neut_pct: [45, 75], lymph_pct: [20, 45], mono_pct: [2, 10], eos_pct: [1, 6],  baso_pct: [0, 1.5] },
+    pediatric: { wbc: [5, 14.5], rbc: [3.5, 5.5], hgb: [110, 160], hct: [32, 48],  plt: [150, 450], neut_pct: [30, 70], lymph_pct: [25, 55], mono_pct: [2, 10], eos_pct: [1, 6],  baso_pct: [0, 1.5] },
+    pregnant:  { wbc: [6, 16],   rbc: [3.2, 4.8], hgb: [110, 145], hct: [30, 44],  plt: [100, 400], neut_pct: [50, 80], lymph_pct: [15, 40], mono_pct: [2, 10], eos_pct: [1, 6],  baso_pct: [0, 1.5] },
+    elderly:   { wbc: [3.5, 10.5], rbc: [3.5, 5.5], hgb: [110, 170], hct: [33, 50], plt: [130, 380], neut_pct: [45, 75], lymph_pct: [15, 40], mono_pct: [2, 10], eos_pct: [1, 7],  baso_pct: [0, 2]   },
+  }
 
   const loadDemo = () => {
     setValues(DEMO_VALUES)
@@ -54,9 +63,16 @@ export const DiagnosticUpload: React.FC = () => {
     const v = values[key]
     const field = CBC_FIELDS.find((f) => f.key === key)
     if (v === undefined || !field) return 'empty'
-    const [lo, hi] = field.normal
+    const norms = NORMS_BY_GROUP[patientGroup]
+    const [lo, hi] = norms?.[key] ?? field.normal
     if (v < lo || v > hi) return 'abnormal'
     return 'normal'
+  }
+
+  const getPlaceholder = (key: string) => {
+    const norms = NORMS_BY_GROUP[patientGroup]
+    const [lo, hi] = norms?.[key] ?? [0, 0]
+    return `${lo}–${hi}`
   }
 
   const isComplete = CBC_FIELDS.every((f) => values[f.key] !== undefined)
@@ -121,6 +137,19 @@ export const DiagnosticUpload: React.FC = () => {
                 <option value="proprietary">Proprietary</option>
               </select>
             </div>
+            <div>
+              <label className="block text-xs text-surface-600 mb-1.5 font-medium">Группа пациента</label>
+              <select
+                value={patientGroup}
+                onChange={(e) => setPatientGroup(e.target.value as typeof patientGroup)}
+                className="w-full bg-surface-700 border border-surface-600 text-white text-sm rounded-xl px-3 py-2 focus:outline-none focus:border-primary-500 transition-colors"
+              >
+                <option value="adult">Взрослый</option>
+                <option value="pediatric">Педиатрический</option>
+                <option value="pregnant">Беременная</option>
+                <option value="elderly">Пожилой</option>
+              </select>
+            </div>
           </div>
 
           {/* Demo button */}
@@ -163,7 +192,7 @@ export const DiagnosticUpload: React.FC = () => {
                       max={field.max}
                       value={values[field.key] ?? ''}
                       onChange={(e) => handleChange(field.key, e.target.value)}
-                      placeholder={`${field.normal[0]}–${field.normal[1]}`}
+                      placeholder={getPlaceholder(field.key)}
                       className={clsx(
                         'w-full bg-surface-700 border text-white text-sm rounded-xl px-3 py-2 pr-8 focus:outline-none transition-colors placeholder:text-surface-700',
                         status === 'normal' && 'border-emerald-500/50 focus:border-emerald-500',

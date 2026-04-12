@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useParams } from 'react-router-dom'
 import { generateDiagnosticPDF } from '../utils/pdfReport'
+import { DiagnosticChat } from '../components/DiagnosticChat'
 import {
   AlertTriangle,
   ArrowLeft,
@@ -195,6 +196,8 @@ export const Results: React.FC = () => {
       )}
 
       {/* Actions */}
+      {result && <DiagnosticChat diagnosticId={result.diagnostic_id} riskLevel={result.risk_level} />}
+
       <div className="flex gap-3">
         <button
           onClick={() => navigate('/analyze')}

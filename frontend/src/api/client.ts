@@ -1,4 +1,4 @@
-import type { DiagnosticHistory, DiagnosticResponse } from '../types'
+import type { ChatMessage, DiagnosticHistory, DiagnosticResponse, Patient, RiskLevel } from '../types'
 
 // ─── Mock DB ────────────────────────────────────────────────────────────────
 const MOCK_DB: DiagnosticResponse[] = [
@@ -254,5 +254,182 @@ export const diagnosticApi = {
       MOCK_DB.find((r) => r.diagnostic_id === id)
     if (!found) throw new Error('Not found')
     return found
+  },
+}
+
+// ─── Mock Patients ────────────────────────────────────────────────────────────
+const MOCK_PATIENTS: Patient[] = [
+  {
+    id: '550e8400-0000-0000-0000-000000000001',
+    iin: '920315301234',
+    full_name: 'Айгерим Бекова',
+    birth_date: '1992-03-15',
+    gender: 'F',
+    doctor_id: 'doc-1',
+    notes: 'Жалобы на усталость, бледность. Направлена гематологом.',
+    is_archived: false,
+    created_at: '2026-04-01T10:00:00Z',
+    last_risk: 'HIGH',
+    diagnostics_count: 3,
+  },
+  {
+    id: '550e8400-0000-0000-0000-000000000002',
+    iin: '851120450678',
+    full_name: 'Серик Жумабеков',
+    birth_date: '1985-11-20',
+    gender: 'M',
+    doctor_id: 'doc-1',
+    notes: null,
+    is_archived: false,
+    created_at: '2026-04-03T09:00:00Z',
+    last_risk: 'MEDIUM',
+    diagnostics_count: 2,
+  },
+  {
+    id: '550e8400-0000-0000-0000-000000000003',
+    iin: '001205560012',
+    full_name: 'Дамир Сейтов',
+    birth_date: '2000-12-05',
+    gender: 'M',
+    doctor_id: 'doc-1',
+    notes: 'Педиатрический пациент, плановый осмотр',
+    is_archived: false,
+    created_at: '2026-04-05T14:00:00Z',
+    last_risk: 'LOW',
+    diagnostics_count: 1,
+  },
+  {
+    id: '550e8400-0000-0000-0000-000000000004',
+    iin: '780904301122',
+    full_name: 'Нурлан Касымов',
+    birth_date: '1978-09-04',
+    gender: 'M',
+    doctor_id: 'doc-1',
+    notes: null,
+    is_archived: false,
+    created_at: '2026-04-07T11:00:00Z',
+    last_risk: 'HIGH',
+    diagnostics_count: 2,
+  },
+  {
+    id: '550e8400-0000-0000-0000-000000000005',
+    iin: '950622450033',
+    full_name: 'Алия Муратова',
+    birth_date: '1995-06-22',
+    gender: 'F',
+    doctor_id: 'doc-1',
+    notes: null,
+    is_archived: false,
+    created_at: '2026-04-09T16:00:00Z',
+    last_risk: 'LOW',
+    diagnostics_count: 1,
+  },
+]
+
+const SESSION_PATIENTS: Patient[] = []
+
+export const patientsApi = {
+  getAll: async (): Promise<Patient[]> => {
+    await delay(300)
+    return [...SESSION_PATIENTS, ...MOCK_PATIENTS]
+  },
+
+  getById: async (id: string): Promise<Patient> => {
+    await delay(200)
+    const found = [...SESSION_PATIENTS, ...MOCK_PATIENTS].find((p) => p.id === id)
+    if (!found) throw new Error('Patient not found')
+    return found
+  },
+
+  create: async (data: Omit<Patient, 'id' | 'created_at' | 'doctor_id' | 'diagnostics_count' | 'last_risk'>): Promise<Patient> => {
+    await delay(400)
+    const patient: Patient = {
+      ...data,
+      id: `new-${Date.now()}`,
+      doctor_id: 'doc-1',
+      created_at: new Date().toISOString(),
+      diagnostics_count: 0,
+      last_risk: null,
+    }
+    SESSION_PATIENTS.unshift(patient)
+    return patient
+  },
+
+  updateNotes: async (id: string, notes: string): Promise<void> => {
+    await delay(200)
+    const p = [...SESSION_PATIENTS, ...MOCK_PATIENTS].find((x) => x.id === id)
+    if (p) p.notes = notes
+  },
+
+  getDiagnostics: async (patientId: string): Promise<(DiagnosticResponse & { created_at: string })[]> => {
+    await delay(300)
+    const all = [
+      ...SESSION_RESULTS,
+      ...MOCK_DB.map((d, i) => ({ ...d, created_at: MOCK_DATES[i] ?? MOCK_DATES[0] })),
+    ]
+    return all.filter((d) => d.patient_id === patientId) as (DiagnosticResponse & { created_at: string })[]
+  },
+}
+
+// ─── Mock Chat ────────────────────────────────────────────────────────────────
+const CHAT_SESSIONS: Record<string, ChatMessage[]> = {}
+
+const AI_RESPONSES: Record<string, string[]> = {
+  default: [
+    'На основе показателей CBC вижу значительные отклонения. Рекомендую срочную консультацию гематолога.',
+    'Уровень лейкоцитов указывает на активный патологический процесс. Необходима дифференциальная диагностика.',
+    'Тромбоцитопения в сочетании с лимфоцитозом — характерная картина для лимфобластного лейкоза.',
+  ],
+  explain: [
+    'WBC 45.2 — это лейкоцитоз, в 4 раза выше нормы. Такое резкое повышение может указывать на бластный криз.',
+    'PLT 65 — тромбоцитопения. Тромбоциты вытесняются опухолевыми клетками из костного мозга.',
+    'Lymph 82% — лимфоцитоз. При ОЛЛ костный мозг заполняется незрелыми лимфобластами.',
+  ],
+  next: [
+    'Следующий шаг: биопсия костного мозга. Это золотой стандарт диагностики лейкемии.',
+    'Рекомендую: иммунофенотипирование, цитогенетика (Philadelphia хромосома), МРТ головного мозга.',
+    'Немедленно направьте пациента в онкогематологическое отделение. Время критично при ОЛЛ.',
+  ],
+  prognosis: [
+    'При ОЛЛ у взрослых 5-летняя выживаемость 40-50% при стандартной терапии. У детей — до 90%.',
+    'Прогноз зависит от цитогенетики. Philadelphia-позитивный ОЛЛ требует иматиниба.',
+    'Ранняя диагностика критична. Полная ремиссия достигается в 80-90% случаев при своевременном лечении.',
+  ],
+}
+
+export const chatApi = {
+  getMessages: async (diagnosticId: string): Promise<ChatMessage[]> => {
+    await delay(200)
+    return CHAT_SESSIONS[diagnosticId] ?? []
+  },
+
+  sendMessage: async (diagnosticId: string, content: string): Promise<ChatMessage> => {
+    await delay(1200 + Math.random() * 800)
+
+    if (!CHAT_SESSIONS[diagnosticId]) CHAT_SESSIONS[diagnosticId] = []
+
+    const userMsg: ChatMessage = {
+      id: `msg-${Date.now()}-u`,
+      role: 'user',
+      content,
+      created_at: new Date().toISOString(),
+    }
+    CHAT_SESSIONS[diagnosticId].push(userMsg)
+
+    const lower = content.toLowerCase()
+    let pool = AI_RESPONSES.default
+    if (lower.includes('объясн') || lower.includes('что значат')) pool = AI_RESPONSES.explain
+    else if (lower.includes('дальше') || lower.includes('следующ')) pool = AI_RESPONSES.next
+    else if (lower.includes('прогноз') || lower.includes('выживаем')) pool = AI_RESPONSES.prognosis
+
+    const aiContent = pool[Math.floor(Math.random() * pool.length)]
+    const aiMsg: ChatMessage = {
+      id: `msg-${Date.now()}-a`,
+      role: 'assistant',
+      content: aiContent,
+      created_at: new Date().toISOString(),
+    }
+    CHAT_SESSIONS[diagnosticId].push(aiMsg)
+    return aiMsg
   },
 }

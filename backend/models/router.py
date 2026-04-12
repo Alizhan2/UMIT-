@@ -62,7 +62,7 @@ class ModelRouter:
         if model_type == ModelType.AUTO:
             return (
                 ModelType.PROPRIETARY
-                if self._proprietary._loaded
+                if self._proprietary.is_loaded
                 else ModelType.OLLAMA
             )
         return model_type

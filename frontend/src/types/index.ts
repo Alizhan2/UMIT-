@@ -63,3 +63,26 @@ export interface AuthTokens {
   token_type: string
   expires_in: number
 }
+
+export type PatientGroup = 'adult' | 'pediatric' | 'pregnant' | 'elderly'
+
+export interface Patient {
+  id: string
+  iin: string
+  full_name: string
+  birth_date: string | null
+  gender: 'M' | 'F' | null
+  doctor_id: string
+  notes: string | null
+  is_archived: boolean
+  created_at: string
+  last_risk?: RiskLevel | null
+  diagnostics_count?: number
+}
+
+export interface ChatMessage {
+  id: string
+  role: 'user' | 'assistant'
+  content: string
+  created_at: string
+}

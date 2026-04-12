@@ -4,7 +4,8 @@ import logging
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Security, status
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 from sqlalchemy.orm import Session
 
@@ -22,15 +23,16 @@ from backend.models.router import ModelType
 
 router = APIRouter(prefix="/diagnostic", tags=["diagnostic"])
 logger = logging.getLogger(__name__)
+_bearer = HTTPBearer()
 
 
 def _get_current_doctor(
-    token: str,
-    db: Session,
+    credentials: HTTPAuthorizationCredentials = Security(_bearer),
+    db: Session = Depends(get_db),
 ) -> Doctor:
     """Extract and validate doctor from Bearer token."""
     try:
-        payload = decode_token(token)
+        payload = decode_token(credentials.credentials)
     except JWTError:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Недействительный токен")
     doctor = db.query(Doctor).filter(Doctor.id == payload["sub"]).first()
@@ -42,7 +44,7 @@ def _get_current_doctor(
 @router.post("/analyze", response_model=DiagnosticResponse, status_code=status.HTTP_201_CREATED)
 async def analyze(
     body: DiagnosticRequest,
-    authorization: str,
+    doctor: Doctor = Depends(_get_current_doctor),
     db: Session = Depends(get_db),
 ) -> DiagnosticResponse:
     """
@@ -50,9 +52,6 @@ async def analyze(
 
     Requires Authorization: Bearer <token> header.
     """
-    token = authorization.removeprefix("Bearer ").strip()
-    doctor = _get_current_doctor(token, db)
-
     try:
         model_type = ModelType(body.model_type)
     except ValueError:
@@ -102,14 +101,12 @@ async def analyze(
 
 @router.get("/history", response_model=DiagnosticHistoryResponse)
 def get_history(
-    authorization: str,
     db: Session = Depends(get_db),
+    doctor: Doctor = Depends(_get_current_doctor),
     page: Annotated[int, Query(ge=1)] = 1,
     page_size: Annotated[int, Query(ge=1, le=100)] = 20,
 ) -> DiagnosticHistoryResponse:
     """Return paginated diagnostic history for the authenticated doctor."""
-    token = authorization.removeprefix("Bearer ").strip()
-    doctor = _get_current_doctor(token, db)
 
     offset = (page - 1) * page_size
     total = (
@@ -144,12 +141,10 @@ def get_history(
 @router.get("/{diagnostic_id}", response_model=DiagnosticResponse)
 def get_diagnostic(
     diagnostic_id: str,
-    authorization: str,
+    doctor: Doctor = Depends(_get_current_doctor),
     db: Session = Depends(get_db),
 ) -> DiagnosticResponse:
     """Fetch a single diagnostic result by ID."""
-    token = authorization.removeprefix("Bearer ").strip()
-    doctor = _get_current_doctor(token, db)
 
     record = db.query(DiagnosticRecord).filter(DiagnosticRecord.id == diagnostic_id).first()
     if not record:

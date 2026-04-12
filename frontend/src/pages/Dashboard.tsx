@@ -122,6 +122,39 @@ export const Dashboard: React.FC = () => {
         </div>
       </div>
 
+      {/* Attention required */}
+      {history.filter((d) => d.risk_level === 'HIGH').length > 0 && (
+        <div className="bg-red-500/10 border border-red-500/30 rounded-2xl p-4">
+          <div className="flex items-center gap-2 mb-3">
+            <AlertTriangle size={16} className="text-red-400" />
+            <h3 className="text-red-400 text-sm font-semibold">
+              Требует внимания — {history.filter((d) => d.risk_level === 'HIGH').length} анализ(а) с высоким риском
+            </h3>
+          </div>
+          <div className="space-y-2">
+            {history.filter((d) => d.risk_level === 'HIGH').slice(0, 3).map((item) => (
+              <div
+                key={item.diagnostic_id}
+                onClick={() => navigate(`/results/${item.diagnostic_id}`)}
+                className="flex items-center justify-between px-3 py-2.5 bg-red-500/10 hover:bg-red-500/20 rounded-xl cursor-pointer transition-colors"
+              >
+                <div className="flex items-center gap-2">
+                  <Activity size={13} className="text-red-400" />
+                  <span className="text-white text-sm font-mono">
+                    Пациент {item.patient_id.slice(0, 8)}...
+                  </span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="text-red-400 text-xs font-semibold">
+                    {Math.round(item.leukemia_probability * 100)}% вероятность
+                  </span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* Recent */}
       <div className="bg-surface-800 border border-surface-700 rounded-2xl overflow-hidden">
         <div className="px-5 py-4 border-b border-surface-700 flex items-center justify-between">

@@ -42,7 +42,7 @@ services:
       postgres:
         condition: service_healthy
     volumes:
-      - ./backend:/app
+      - ./backend:/app/backend
       - ./ml/models:/app/ml/models
     restart: unless-stopped
 

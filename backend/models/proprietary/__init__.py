@@ -32,6 +32,10 @@ class ProprietaryModel:
         self._loaded = False
         self._try_load()
 
+    @property
+    def is_loaded(self) -> bool:
+        return self._loaded
+
     def _try_load(self) -> None:
         weights_path = self._model_path / "model.pt"
         if not weights_path.exists():
