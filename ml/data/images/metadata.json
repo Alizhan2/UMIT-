@@ -1,0 +1,62 @@
+{
+  "classes": [
+    "ALL",
+    "AML",
+    "CLL",
+    "CML",
+    "normal"
+  ],
+  "class_to_idx": {
+    "ALL": 0,
+    "AML": 1,
+    "CLL": 2,
+    "CML": 3,
+    "normal": 4
+  },
+  "splits": {
+    "train": {
+      "total": 21813,
+      "distribution": {
+        "ALL": 8732,
+        "AML": 2550,
+        "CLL": 2550,
+        "CML": 2550,
+        "normal": 5431
+      }
+    },
+    "val": {
+      "total": 3848,
+      "distribution": {
+        "ALL": 1540,
+        "AML": 450,
+        "CLL": 450,
+        "CML": 450,
+        "normal": 958
+      }
+    },
+    "test": {
+      "total": 5000,
+      "distribution": {
+        "ALL": 1000,
+        "AML": 1000,
+        "CLL": 1000,
+        "CML": 1000,
+        "normal": 1000
+      }
+    }
+  },
+  "val_ratio": 0.15,
+  "seed": 42,
+  "datasets": {
+    "5class": {
+      "train": 12750,
+      "val": 2250,
+      "test": 5000
+    },
+    "cnmc": {
+      "train": 9063,
+      "val": 1598,
+      "test": 0
+    }
+  }
+}

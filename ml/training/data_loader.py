@@ -45,7 +45,7 @@ class CBCDataset(Dataset):
         return torch.from_numpy(features), torch.tensor(label, dtype=torch.long)
 
     def _add_noise(self, features: np.ndarray) -> np.ndarray:
-        noise = np.random.normal(0, self.noise_std, features.shape)
+        noise = np.random.normal(0, self.noise_std, features.shape).astype(np.float32)
         return np.clip(features + noise, 0.0, 1.0)
 
 

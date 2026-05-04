@@ -2,13 +2,25 @@
 Evaluation metrics for leukemia diagnostic models.
 
 Usage:
-    python metrics.py --model ollama --test-set data/test_set.json
-    python metrics.py --model proprietary --test-set data/test_set.json
+    # Evaluate proprietary model on processed test split:
+    python metrics.py --model proprietary \\
+        --test-set ../data/processed/test.json \\
+        --checkpoint ../models/model_best.pt
+
+    # Evaluate from a pre-computed predictions file:
+    python metrics.py --model ollama --test-set data/predictions.json
+
+    # predictions.json format (legacy):
+    # [{"label": 1, "predicted_probability": 0.85}, ...]
+
+    # processed/test.json format (from preprocess.py):
+    # [{"features": [...10 floats...], "label": 0|1}, ...]
 """
 
 import argparse
 import json
 import logging
+import sys
 from pathlib import Path
 
 import numpy as np
@@ -185,11 +197,116 @@ def _check_thresholds(metrics: dict) -> None:
         print("\n  ✓ All thresholds passed. Safe to merge.\n")
 
 
+def evaluate_proprietary(
+    test_set_path: str,
+    checkpoint_path: str,
+    threshold: float = 0.5,
+) -> dict:
+    """
+    Evaluate the proprietary PyTorch model on a processed test split.
+
+    Args:
+        test_set_path: Path to processed/test.json ({"features": [...], "label": 0|1})
+        checkpoint_path: Path to model_best.pt checkpoint.
+        threshold: Decision threshold for positive class.
+
+    Returns:
+        Dict with all metric values.
+    """
+    try:
+        import torch
+        sys.path.insert(0, str(Path(__file__).parent.parent / "training"))
+        from model import load_model
+    except ImportError as e:
+        raise RuntimeError(f"PyTorch or model module not available: {e}") from e
+
+    with open(test_set_path) as f:
+        data = json.load(f)
+
+    device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
+    model = load_model(checkpoint_path, device=device)
+    model.eval()
+
+    features_tensor = torch.tensor(
+        [d["features"] for d in data], dtype=torch.float32
+    ).to(device)
+
+    with torch.no_grad():
+        import torch.nn.functional as F
+        logits = model(features_tensor)
+        probs  = F.softmax(logits, dim=1)[:, 1].cpu().numpy().tolist()
+
+    y_true = [int(d["label"]) for d in data]
+    y_pred = [1 if p >= threshold else 0 for p in probs]
+
+    tp = sum(1 for t, p in zip(y_true, y_pred) if t == 1 and p == 1)
+    tn = sum(1 for t, p in zip(y_true, y_pred) if t == 0 and p == 0)
+    fp = sum(1 for t, p in zip(y_true, y_pred) if t == 0 and p == 1)
+    fn = sum(1 for t, p in zip(y_true, y_pred) if t == 1 and p == 0)
+
+    sensitivity = calculate_sensitivity(tp, fn)
+    specificity = calculate_specificity(tn, fp)
+    precision   = tp / (tp + fp) if (tp + fp) > 0 else 0.0
+    f1          = calculate_f1(precision, sensitivity)
+    auc         = calculate_auc_roc(y_true, probs)
+
+    metrics = {
+        "model": "proprietary",
+        "checkpoint": str(checkpoint_path),
+        "n_samples": len(data),
+        "n_positive": sum(y_true),
+        "threshold": threshold,
+        "sensitivity": sensitivity,
+        "specificity": specificity,
+        "precision": precision,
+        "f1_score": f1,
+        "auc_roc": auc,
+        "tp": tp, "tn": tn, "fp": fp, "fn": fn,
+    }
+
+    _print_report(metrics)
+    _check_thresholds(metrics)
+
+    return metrics
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Evaluate leukemia model metrics")
     parser.add_argument("--model", required=True, help="Model name: ollama | proprietary")
-    parser.add_argument("--test-set", required=True, help="Path to test_set.json")
+    parser.add_argument("--test-set", required=True, help="Path to test JSON file")
+    parser.add_argument(
+        "--checkpoint", default=None,
+        help="Path to .pt checkpoint (required when --model=proprietary with features format)",
+    )
+    parser.add_argument("--threshold", type=float, default=0.5, help="Decision threshold")
     args = parser.parse_args()
 
-    logging.basicConfig(level=logging.INFO)
-    evaluate_from_file(args.test_set, args.model)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(message)s")
+
+    # Detect format: if file has "features" key → processed format → use PyTorch
+    test_path = Path(args.test_set)
+    if not test_path.exists():
+        # Try relative to ml/data/
+        test_path = Path(__file__).parent.parent / "data" / args.test_set
+    if not test_path.exists():
+        print(f"ERROR: Test set not found: {args.test_set}")
+        sys.exit(1)
+
+    with open(test_path) as f:
+        sample = json.load(f)
+
+    is_features_format = bool(sample) and "features" in sample[0]
+
+    if is_features_format and args.model == "proprietary":
+        if not args.checkpoint:
+            # Try default location
+            default_ckpt = Path(__file__).parent.parent / "models" / "model_best.pt"
+            if default_ckpt.exists():
+                args.checkpoint = str(default_ckpt)
+            else:
+                print("ERROR: --checkpoint required for proprietary model evaluation")
+                print(f"  (default location not found: {default_ckpt})")
+                sys.exit(1)
+        evaluate_proprietary(str(test_path), args.checkpoint, args.threshold)
+    else:
+        evaluate_from_file(str(test_path), args.model)

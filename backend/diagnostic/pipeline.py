@@ -1,8 +1,10 @@
 """Main diagnostic pipeline — orchestrates preprocessing → inference → formatting."""
 
 import logging
+import tempfile
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 
 from sqlalchemy.orm import Session
@@ -98,6 +100,90 @@ async def run_diagnostic(
     _persist_result(result, clean_cbc, raw_output, db)
 
     return result
+
+
+async def run_image_diagnostic(
+    file_bytes: bytes,
+    filename: str,
+    patient_id: str,
+    doctor_id: str,
+    db: Session,
+) -> tuple[DiagnosticResult, str | None]:
+    """
+    Execute the image-based diagnostic pipeline.
+
+    Flow:
+        save temp file → vision model inference + Grad-CAM → format → persist to DB
+
+    Args:
+        file_bytes: Raw bytes of the uploaded image.
+        filename:   Original filename (for audit log).
+        patient_id: UUID string of the patient.
+        doctor_id:  UUID string of the requesting doctor.
+        db:         Active SQLAlchemy session.
+
+    Returns:
+        (DiagnosticResult, gradcam_b64) where gradcam_b64 may be None.
+
+    Raises:
+        ValueError: If the uploaded file is not a supported image format.
+        RuntimeError: If vision model inference fails.
+    """
+    ext = Path(filename).suffix.lower()
+    if ext not in {".jpg", ".jpeg", ".png", ".tiff", ".tif", ".bmp"}:
+        raise ValueError(f"Неподдерживаемый формат изображения: {ext}")
+
+    diagnostic_id = str(uuid.uuid4())
+
+    logger.info(
+        "Starting image diagnostic: diagnostic_id=%s doctor_id=%s patient_id=%s file=%s",
+        diagnostic_id, doctor_id, patient_id, filename,
+    )
+
+    # Save to temp file (vision model needs a file path for PIL)
+    tmp_path: Path | None = None
+    try:
+        with tempfile.NamedTemporaryFile(suffix=ext, delete=False) as tmp:
+            tmp.write(file_bytes)
+            tmp_path = Path(tmp.name)
+
+        start_ms = time.perf_counter()
+        try:
+            router = get_router()
+            raw_output, gradcam_b64 = router.vision_model.predict_image_with_gradcam(
+                image_path=tmp_path
+            )
+            raw_output["model_type"] = "vision"
+        except Exception as exc:
+            logger.error(
+                "Vision inference failed: diagnostic_id=%s error=%s", diagnostic_id, exc
+            )
+            raise RuntimeError(f"Ошибка vision модели: {exc}") from exc
+        processing_time_ms = (time.perf_counter() - start_ms) * 1000
+
+    finally:
+        if tmp_path and tmp_path.exists():
+            tmp_path.unlink()
+
+    # Format result (no CBC for image-only diagnostics)
+    result = format_result(
+        raw_model_output=raw_output,
+        raw_cbc={},
+        diagnostic_id=diagnostic_id,
+        patient_id=patient_id,
+        doctor_id=doctor_id,
+        processing_time_ms=processing_time_ms,
+    )
+
+    # Persist — image filename stored in cbc_data for audit
+    _persist_result(
+        result,
+        cbc_data={"input_type": "image", "filename": filename},
+        raw_model_output=raw_output,
+        db=db,
+    )
+
+    return result, gradcam_b64
 
 
 def _persist_result(

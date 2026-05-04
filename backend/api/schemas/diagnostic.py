@@ -58,6 +58,12 @@ class DiagnosticResponse(BaseModel):
     model_version: str
     processing_time_ms: float
 
+    # Vision-only fields (None for CBC-based requests)
+    gradcam_b64: str | None = Field(
+        default=None,
+        description="Base64-encoded PNG Grad-CAM heatmap (image requests only)",
+    )
+
 
 class DiagnosticListItem(BaseModel):
     diagnostic_id: str

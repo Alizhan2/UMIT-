@@ -4,7 +4,7 @@ import logging
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, HTTPException, Query, Security, status
+from fastapi import APIRouter, Depends, File, Form, HTTPException, Query, Security, UploadFile, status
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jose import JWTError
 from sqlalchemy.orm import Session
@@ -18,7 +18,7 @@ from backend.api.schemas.diagnostic import (
 from backend.auth.jwt_handler import decode_token
 from backend.db import get_db
 from backend.db.models import DiagnosticRecord, Doctor
-from backend.diagnostic.pipeline import run_diagnostic
+from backend.diagnostic.pipeline import run_diagnostic, run_image_diagnostic
 from backend.models.router import ModelType
 
 router = APIRouter(prefix="/diagnostic", tags=["diagnostic"])
@@ -96,6 +96,97 @@ async def analyze(
         model_type=result.model_type,
         model_version=result.model_version,
         processing_time_ms=result.processing_time_ms,
+    )
+
+
+@router.post(
+    "/analyze-image",
+    response_model=DiagnosticResponse,
+    status_code=status.HTTP_201_CREATED,
+    summary="Анализ мазка крови по изображению",
+    description=(
+        "Принимает изображение мазка крови (JPEG/PNG/TIFF) и возвращает "
+        "диагностический результат с вероятностью лейкемии и Grad-CAM тепловой картой."
+    ),
+)
+async def analyze_image(
+    file: UploadFile = File(..., description="Изображение мазка крови (JPEG, PNG, TIFF)"),
+    patient_id: str = Form(..., description="UUID пациента"),
+    notes: str | None = Form(default=None, description="Заметки врача"),
+    doctor: Doctor = Depends(_get_current_doctor),
+    db: Session = Depends(get_db),
+) -> DiagnosticResponse:
+    """
+    Run leukemia screening on a peripheral blood smear image.
+
+    The image is processed by EfficientNetB3 (binary: normal vs ALL).
+    Returns standard DiagnosticResponse + gradcam_b64 heatmap field.
+
+    Requires Authorization: Bearer <token> header.
+    """
+    # Validate patient_id
+    try:
+        uuid.UUID(patient_id)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="patient_id должен быть валидным UUID",
+        )
+
+    # Validate content type
+    content_type = file.content_type or ""
+    if not (
+        content_type.startswith("image/")
+        or (file.filename and file.filename.lower().endswith(
+            (".jpg", ".jpeg", ".png", ".tiff", ".tif", ".bmp")
+        ))
+    ):
+        raise HTTPException(
+            status_code=status.HTTP_415_UNSUPPORTED_MEDIA_TYPE,
+            detail="Принимаются только изображения: JPEG, PNG, TIFF, BMP",
+        )
+
+    file_bytes = await file.read()
+    if len(file_bytes) == 0:
+        raise HTTPException(
+            status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+            detail="Файл пустой",
+        )
+    if len(file_bytes) > 50 * 1024 * 1024:  # 50 MB
+        raise HTTPException(
+            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+            detail="Файл слишком большой (максимум 50 МБ)",
+        )
+
+    try:
+        result, gradcam_b64 = await run_image_diagnostic(
+            file_bytes=file_bytes,
+            filename=file.filename or "smear.jpg",
+            patient_id=patient_id,
+            doctor_id=str(doctor.id),
+            db=db,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=str(exc))
+    except RuntimeError as exc:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail=str(exc))
+
+    return DiagnosticResponse(
+        diagnostic_id=result.diagnostic_id,
+        patient_id=result.patient_id,
+        leukemia_probability=result.leukemia_probability,
+        leukemia_type=result.leukemia_type,
+        leukemia_type_label=result.leukemia_type_label,
+        confidence_score=result.confidence_score,
+        risk_level=result.risk_level,
+        risk_description=result.risk_description,
+        key_findings=result.key_findings,
+        recommendations=result.recommendations,
+        deviation_flags=result.deviation_flags,
+        model_type=result.model_type,
+        model_version=result.model_version,
+        processing_time_ms=result.processing_time_ms,
+        gradcam_b64=gradcam_b64,
     )
 
 

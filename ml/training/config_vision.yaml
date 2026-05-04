@@ -1,0 +1,34 @@
+# Umit AI — EfficientNetB3 Vision Model Training Config
+
+model:
+  architecture: "EfficientNetB3"
+  num_classes: 5               # ALL, AML, CLL, CML, normal
+  dropout: 0.3
+  image_size: 300
+
+training:
+  epochs: 50
+  batch_size: 64
+  learning_rate: 1.0e-4        # low LR for fine-tuning pretrained backbone
+  weight_decay: 1.0e-4
+  optimizer: "adamw"
+  scheduler: "cosine"
+  early_stopping_patience: 8
+  warmup_epochs: 2             # freeze backbone for first N epochs, then unfreeze top blocks
+
+fine_tuning:
+  freeze_backbone_epochs: 2    # freeze backbone, train only classifier head first
+  unfreeze_top_blocks: 4       # then unfreeze last 4 blocks for full fine-tuning
+  backbone_lr_multiplier: 0.1  # backbone LR = lr * this factor
+
+thresholds:
+  # Minimum metrics before saving checkpoint
+  sensitivity: 0.90
+  specificity: 0.85
+  auc_roc: 0.92
+  f1_score: 0.88
+
+output:
+  model_dir: "../../ml/models/vision/"
+  checkpoint_freq: 5
+  metric_for_best: "auc_roc"
